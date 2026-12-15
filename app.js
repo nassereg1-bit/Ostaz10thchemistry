@@ -607,7 +607,18 @@ for (const unit of UNITS) {
       currentLesson = lesson;
       contextName.textContent = lesson.name;
       document.querySelectorAll(".lesson-btn").forEach(x => x.classList.toggle("active", x.dataset.id === lesson.id));
-      ask("اشرح لي " + lesson.name.replace(/^الدرس \([^)]+\):\s*/, "") + " شرحًا مفصلًا بمثال");
+      const topics = KB.filter(x => x.lesson === lesson.id);
+      if (topics.length) {
+        addMessage("student", "اشرح لي " + lesson.name.replace(/^الدرس \([^)]+\):\s*/, ""));
+        for (const topic of topics) {
+          const spoken = topic.answer.replace(/[•\n]+/g, ". ").replace(/Na⁺/g,"أيون الصُّودِيُوم الموجب").replace(/Cl⁻/g,"أيون الكُلُور السالب").replace(/NaCl/g,"كلوريد الصُّودِيُوم").replace(/MgO/g,"أُكْسِيد المَغْنِيسِيُوم").replace(/H₂O/g,"الماء").replace(/الصوديوم/g,"الصُّودِيُوم").replace(/الكلور/g,"الكُلُور").replace(/الإلكترون/g,"الإِلِكْتْرُون");
+          const result = { answer: topic.answer, spoken, follow: topic.follow, diagram: topic.diagram };
+          addMessage("teacher", result.answer, { diagram: result.diagram, follow: result.follow, audioResult: result });
+          if (voiceOn && CFG.API_URL) streamVoice(spoken);
+        }
+      } else {
+        ask("اشرح لي " + lesson.name.replace(/^الدرس \([^)]+\):\s*/, "") + " شرحًا مفصلًا بمثال");
+      }
     });
     lessonList.appendChild(b);
   }
