@@ -71,3 +71,5 @@ body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:v
   .composer{bottom:8px}
   .btn-send{padding:8px 12px;font-size:14px}
 }
+
+.listen-btn{display:block;margin:.6rem 0;padding:.55rem 1rem;border:0;border-radius:999px;background:#0b6e4f;color:#fff;font:inherit;font-weight:700;cursor:pointer}

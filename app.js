@@ -291,6 +291,13 @@ function addMessage(who, text, opts = {}) {
     holder.innerHTML = DIAGRAMS[opts.diagram]();
     div.appendChild(holder.firstElementChild);
   }
+  if (opts.audioResult) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "listen-btn";
+    b.textContent = "🔊 اسمع الشرح بصوت الأستاذ";
+    b.addEventListener("click", () => speakResult(opts.audioResult, true));
+    div.appendChild(b);
+  }
   if (opts.follow) {
     const f = document.createElement("div");
     f.className = "follow";
@@ -319,8 +326,8 @@ function stopVoice() {
 }
 
 // تشغيل صوت Gemini الطبيعي القادم من الخادم؛ عند أي عطل نرجع لصوت المتصفح.
-function speakResult(result) {
-  if (!voiceOn) return;
+function speakResult(result, force) {
+  if (!voiceOn && !force) return;
   stopVoice();
   const fallbackText = result.spoken ||
     (result.answer + (result.follow ? " " + result.follow : ""));
@@ -450,7 +457,7 @@ async function ask(question) {
         : FALLBACK;
     }
     typing.remove();
-    addMessage("teacher", result.answer, { diagram: result.diagram, follow: result.follow });
+    addMessage("teacher", result.answer, { diagram: result.diagram, follow: result.follow, audioResult: result });
     speakResult(result);
   } catch (err) {
     typing.remove();
