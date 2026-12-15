@@ -246,40 +246,25 @@ export default {
       return json(env, 400, { error: "empty_question" });
     }
 
-    const model = env.GEMINI_MODEL || DEFAULT_MODEL;
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-
-    let geminiRes;
-    try {
-      geminiRes = await fetch(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          // المفتاح يُرسل في الترويسة من الخادم فقط، ولا يصل إلى المتصفح أبدًا.
-          "x-goog-api-key": env.GEMINI_API_KEY
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-          contents: [
-            {
-              role: "user",
-              parts: [{ text: `سياق الدرس: ${lesson}\nسؤال الطالب: ${question}` }]
-            }
-          ],
-          generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens: 2400,
-            responseMimeType: "application/json"
-          }
-        })
-      });
-    } catch (_) {
-      return json(env, 502, { error: "gemini_unreachable" });
+    const models = [env.GEMINI_MODEL || DEFAULT_MODEL, "gemini-3.8-flash", "gemini-3.5-flash-lite", env.GEMINI_MODEL || DEFAULT_MODEL];
+    let geminiRes = null;
+    for (const model of models) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      try {
+        geminiRes = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+            contents: [{ role: "user", parts: [{ text: `سياق الدرس: ${lesson}\nسؤال الطالب: ${question}` }] }],
+            generationConfig: { temperature: 0.2, maxOutputTokens: 2400, responseMimeType: "application/json" }
+          })
+        });
+      } catch (_) { geminiRes = null; continue; }
+      if (geminiRes.ok) break;
     }
-
-    if (!geminiRes.ok) {
-      // لا نمرّر تفاصيل خطأ المزود للواجهة حتى لا تتسرب معلومات حساسة.
-      return json(env, 502, { error: "gemini_error", status: geminiRes.status });
+    if (!geminiRes || !geminiRes.ok) {
+      return json(env, 502, { error: "gemini_error", status: geminiRes ? geminiRes.status : 0 });
     }
 
     const data = await geminiRes.json().catch(() => null);
@@ -318,7 +303,7 @@ export default {
       [/الكربون/g, "الكَرْبُون"]
     ];
     for (const [re, rep] of pronounce) spoken = spoken.replace(re, rep);
-    const audio = spoken ? await synthesizeSpeech(env, spoken) : null;
+    const audio = null; // الصوت يُولّد عند ضغط زر الاستماع حتى يصل الشرح بسرعة
 
     return json(env, 200, {
       answer,
