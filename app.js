@@ -295,17 +295,10 @@ function addMessage(who, text, opts = {}) {
     const b = document.createElement("button");
     b.type = "button"; b.className = "listen-btn";
     b.textContent = "🔊 اسمع الشرح بصوت الأستاذ";
-    b.addEventListener("click", async () => {
+    b.addEventListener("click", () => {
       const r = opts.audioResult;
-      if ((!r.audio || !r.audio.data) && CFG.API_URL && r.spoken) {
-        b.textContent = "⏳ جارٍ تجهيز صوت الأستاذ…";
-        try {
-          const res = await fetch(CFG.API_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "audio", spoken: r.spoken }) });
-          const d = await res.json();
-          if (d.audio && d.audio.data) r.audio = d.audio;
-        } catch (_) {}
-        b.textContent = "🔊 اسمع الشرح بصوت الأستاذ";
-      }
+      // إعادة الاستماع بالتدفق نفسه: تبدأ أول جملة سريعًا بدل انتظار الصوت كاملًا.
+      if (CFG.API_URL && r.spoken) { streamVoice(r.spoken); return; }
       speakResult(r, true);
     });
     div.appendChild(b);
@@ -324,8 +317,10 @@ function addMessage(who, text, opts = {}) {
 /* ---------------- الصوت: نطق الردود ---------------- */
 let currentAudio = null;
 let currentAudioUrl = null;
+let voiceSession = 0;
 
 function stopVoice() {
+  voiceSession++; // يلغي أي تدفق صوتي قديم ما زال يجلب جُمله
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   if (currentAudio) {
     currentAudio.pause();
@@ -365,6 +360,70 @@ function speakResult(result, force) {
   } catch (_) {}
 }
 
+async function streamVoice(spoken) {
+  const session = ++voiceSession;
+  if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+  // تقسيم إلى جُمل ثم دمج القصير منها: أول مقطع قصير ليبدأ الكلام سريعًا،
+  // وباقي المقاطع أطول قليلًا حتى لا تتقطع الجُمل ولا تكثر طلبات الصوت.
+  const sentences = (spoken.match(/[^.!؟]+[.!؟]?/g) || [spoken])
+    .map(x => x.trim()).filter(Boolean);
+  const chunks = [];
+  let buf = "";
+  for (const sentence of sentences) {
+    const limit = chunks.length === 0 ? 70 : 150;
+    if (buf && buf.length + sentence.length + 1 > limit) { chunks.push(buf); buf = sentence; }
+    else buf = buf ? buf + " " + sentence : sentence;
+  }
+  if (buf) chunks.push(buf);
+
+  async function fetchChunk(text) {
+    for (let i = 0; i < 3; i++) {
+      try {
+        const res = await fetch(CFG.API_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "audio", spoken: text }) });
+        const d = await res.json();
+        if (d.audio && d.audio.data) {
+          const binary = atob(d.audio.data);
+          const bytes = new Uint8Array(binary.length);
+          for (let j = 0; j < binary.length; j++) bytes[j] = binary.charCodeAt(j);
+          return URL.createObjectURL(new Blob([bytes], { type: d.audio.mimeType || "audio/wav" }));
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  // جلب المقاطع بالتوازي (3 في وقت واحد) أثناء تشغيل ما وصل،
+  // فيصل المقطع التالي جاهزًا قبل انتهاء الحالي غالبًا.
+  const pending = new Array(chunks.length);
+  let nextToFetch = 0;
+  async function fetcher() {
+    while (nextToFetch < chunks.length && session === voiceSession) {
+      const i = nextToFetch++;
+      pending[i] = fetchChunk(chunks[i]);
+      await pending[i];
+    }
+  }
+  const fetchers = [fetcher(), fetcher(), fetcher()];
+
+  for (let i = 0; i < chunks.length; i++) {
+    while (!pending[i]) await new Promise(r => setTimeout(r, 30));
+    const url = await pending[i];
+    if (session !== voiceSession) { if (url) URL.revokeObjectURL(url); break; }
+    if (!url) continue;
+    const audio = new Audio(url);
+    currentAudio = audio;
+    const finished = new Promise(resolve => {
+      audio.onended = resolve;
+      audio.onerror = resolve;
+    });
+    try { await audio.play(); }
+    catch (_) { URL.revokeObjectURL(url); break; } // منع المتصفح التشغيل التلقائي: زر الاستماع يعيد المحاولة بضغطة الطالب
+    await finished;
+    URL.revokeObjectURL(url);
+    if (session !== voiceSession) break;
+  }
+  await Promise.allSettled(fetchers);
+}
 function speak(text, force) {
   if ((!voiceOn && !force) || !("speechSynthesis" in window)) return;
   window.speechSynthesis.cancel();
@@ -470,13 +529,9 @@ async function ask(question) {
     }
     typing.remove();
     addMessage("teacher", result.answer, { diagram: result.diagram, follow: result.follow, audioResult: result });
-    if (CFG.API_URL && result.spoken && (!result.audio || !result.audio.data)) {
-      try {
-        const res = await fetch(CFG.API_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "audio", spoken: result.spoken }) });
-        const d = await res.json();
-        if (d.audio && d.audio.data) result.audio = d.audio;
-      } catch (_) {}
-    }
+    if (CFG.API_URL && result.spoken && voiceOn) {
+      streamVoice(result.spoken);
+    } else
     speakResult(result);
   } catch (err) {
     typing.remove();
