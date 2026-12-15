@@ -484,6 +484,14 @@ async function ask(question) {
 }
 
 async function askServer(question) {
+  let lastErr;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try { return await askServerOnce(question); }
+    catch (e) { lastErr = e; await new Promise(r => setTimeout(r, 3000)); }
+  }
+  throw lastErr;
+}
+async function askServerOnce(question) {
   const res = await fetch(CFG.API_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
