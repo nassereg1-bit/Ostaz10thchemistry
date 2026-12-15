@@ -1,0 +1,15 @@
+# إعدادات نشر الـWorker على Cloudflare (أداة Wrangler)
+# النشر:  npx wrangler deploy
+# ضبط مفتاح Gemini سرًا (يُطلب منك لصقه في الطرفية، ولا يُحفظ في هذا الملف):
+#         npx wrangler secret put GEMINI_API_KEY
+name = "ustaz-ashir"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+# متغيرات غير سرية فقط. لا تضع GEMINI_API_KEY هنا أبدًا؛
+# مكانه الوحيد هو أمر secret put أعلاه أو لوحة Cloudflare كـ Secret.
+[vars]
+GEMINI_MODEL = "gemini-2.5-flash"
+GEMINI_TTS_MODEL = "gemini-3.8-flash-tts"
+GEMINI_VOICE = "Charon"
+# ALLOWED_ORIGIN = "https://YOUR-USERNAME.github.io"
