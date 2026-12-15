@@ -332,7 +332,7 @@ function speakResult(result, force) {
   const fallbackText = result.spoken ||
     (result.answer + (result.follow ? " " + result.follow : ""));
   if (!result.audio || !result.audio.data) {
-    speak(fallbackText);
+    speak(fallbackText, force);
     return;
   }
   try {
@@ -343,18 +343,20 @@ function speakResult(result, force) {
     currentAudioUrl = URL.createObjectURL(blob);
     currentAudio = new Audio(currentAudioUrl);
     currentAudio.onended = stopVoice;
-    currentAudio.onerror = () => { stopVoice(); speak(fallbackText); };
+    // عند وجود صوت الأستاذ الطبيعي لا نشغّل صوت المتصفح المتقطّع تلقائيًا أبدًا:
+    // إن منع كروم التشغيل التلقائي ننتظر ضغطة الطالب على زر «اسمع الشرح».
+    currentAudio.onerror = () => { stopVoice(); if (force) speak(fallbackText, true); };
     const played = currentAudio.play();
     if (played && played.catch) {
-      played.catch(() => { stopVoice(); speak(fallbackText); });
+      played.catch(() => { stopVoice(); if (force) speak(fallbackText, true); });
     }
   } catch (_) {
-    speak(fallbackText);
+    if (force) speak(fallbackText, true);
   }
 }
 
-function speak(text) {
-  if (!voiceOn || !("speechSynthesis" in window)) return;
+function speak(text, force) {
+  if ((!voiceOn && !force) || !("speechSynthesis" in window)) return;
   window.speechSynthesis.cancel();
   const clean = text.replace(/[*_#>`]/g, "").replace(/\s+/g, " ").trim();
   // تقسيم النص الطويل حتى لا يتوقف النطق في بعض المتصفحات
