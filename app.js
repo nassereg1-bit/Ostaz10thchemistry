@@ -295,7 +295,19 @@ function addMessage(who, text, opts = {}) {
     const b = document.createElement("button");
     b.type = "button"; b.className = "listen-btn";
     b.textContent = "🔊 اسمع الشرح بصوت الأستاذ";
-    b.addEventListener("click", () => speakResult(opts.audioResult, true));
+    b.addEventListener("click", async () => {
+      const r = opts.audioResult;
+      if ((!r.audio || !r.audio.data) && CFG.API_URL && r.spoken) {
+        b.textContent = "⏳ جارٍ تجهيز صوت الأستاذ…";
+        try {
+          const res = await fetch(CFG.API_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "audio", spoken: r.spoken }) });
+          const d = await res.json();
+          if (d.audio && d.audio.data) r.audio = d.audio;
+        } catch (_) {}
+        b.textContent = "🔊 اسمع الشرح بصوت الأستاذ";
+      }
+      speakResult(r, true);
+    });
     div.appendChild(b);
   }
   if (opts.follow) {
@@ -345,10 +357,10 @@ function speakResult(result, force) {
     currentAudio.onended = stopVoice;
     // عند وجود صوت الأستاذ الطبيعي لا نشغّل صوت المتصفح المتقطّع تلقائيًا أبدًا:
     // إن منع كروم التشغيل التلقائي ننتظر ضغطة الطالب على زر «اسمع الشرح».
-    currentAudio.onerror = () => { stopVoice(); if (force) speak(fallbackText, true); };
+    currentAudio.onerror = () => { stopVoice(); };
     const played = currentAudio.play();
     if (played && played.catch) {
-      played.catch(() => { stopVoice(); if (force) speak(fallbackText, true); });
+      played.catch(() => { stopVoice(); });
     }
   } catch (_) {
     if (force) speak(fallbackText, true);
