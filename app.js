@@ -344,7 +344,7 @@ function speakResult(result, force) {
   const fallbackText = result.spoken ||
     (result.answer + (result.follow ? " " + result.follow : ""));
   if (!result.audio || !result.audio.data) {
-    speak(fallbackText, force);
+    if (!CFG.API_URL) speak(fallbackText, force);
     return;
   }
   try {
@@ -362,9 +362,7 @@ function speakResult(result, force) {
     if (played && played.catch) {
       played.catch(() => { stopVoice(); });
     }
-  } catch (_) {
-    if (force) speak(fallbackText, true);
-  }
+  } catch (_) {}
 }
 
 function speak(text, force) {
@@ -472,6 +470,13 @@ async function ask(question) {
     }
     typing.remove();
     addMessage("teacher", result.answer, { diagram: result.diagram, follow: result.follow, audioResult: result });
+    if (CFG.API_URL && result.spoken && (!result.audio || !result.audio.data)) {
+      try {
+        const res = await fetch(CFG.API_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "audio", spoken: result.spoken }) });
+        const d = await res.json();
+        if (d.audio && d.audio.data) result.audio = d.audio;
+      } catch (_) {}
+    }
     speakResult(result);
   } catch (err) {
     typing.remove();
